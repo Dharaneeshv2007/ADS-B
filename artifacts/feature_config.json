@@ -1,0 +1,96 @@
+{
+  "feature_sets": {
+    "core_7": [
+      "altitude_ft",
+      "ground_speed_kts",
+      "heading_sin",
+      "heading_cos",
+      "latitude",
+      "longitude",
+      "range_nm",
+      "bearing_sin",
+      "bearing_cos"
+    ],
+    "position_state": [
+      "altitude_ft",
+      "ground_speed_kts",
+      "heading_sin",
+      "heading_cos",
+      "latitude",
+      "longitude"
+    ],
+    "relative_position_state": [
+      "altitude_ft",
+      "ground_speed_kts",
+      "heading_sin",
+      "heading_cos",
+      "range_nm",
+      "bearing_sin",
+      "bearing_cos"
+    ],
+    "context": [
+      "altitude_ft",
+      "ground_speed_kts",
+      "heading_sin",
+      "heading_cos",
+      "latitude",
+      "longitude",
+      "range_nm",
+      "bearing_sin",
+      "bearing_cos",
+      "data_age_sec",
+      "altitude_is_gnss"
+    ],
+    "trajectory": [
+      "altitude_ft",
+      "ground_speed_kts",
+      "heading_sin",
+      "heading_cos",
+      "latitude",
+      "longitude",
+      "range_nm",
+      "bearing_sin",
+      "bearing_cos",
+      "data_age_sec",
+      "altitude_is_gnss",
+      "log_time_delta_seconds",
+      "altitude_change_ft",
+      "vertical_rate_fpm",
+      "speed_change_kts",
+      "heading_change_deg",
+      "track_speed_kts",
+      "ground_speed_discrepancy_kts"
+    ]
+  },
+  "validation": {
+    "strategy": "strict_chronological_and_aircraft_group_disjoint",
+    "chronological_training_quantile": 0.8,
+    "max_trajectory_gap_seconds": 600,
+    "random_seed": 42
+  },
+  "models": {
+    "isolation_forest_contamination_grid": [
+      0.01,
+      0.025,
+      0.05,
+      0.1
+    ],
+    "lof_contamination_grid": [
+      0.01,
+      0.05,
+      0.1
+    ],
+    "one_class_svm_nu_grid": [
+      0.01,
+      0.05,
+      0.1
+    ],
+    "isolation_forest_estimators": 300,
+    "lof_neighbors": 20,
+    "saved_baseline": {
+      "algorithm": "IsolationForest",
+      "feature_set": "trajectory",
+      "contamination": 0.05
+    }
+  }
+}

@@ -1,0 +1,113 @@
+{
+  "created_utc": "2026-12-10T04:51:48.866270+00:00",
+  "dataset_file": "tartanaviation_adsb_19k_clean.csv",
+  "dataset_sha256": "7ad40e1547e621e8d8154fead826d838d50799fa616806f3e70cc31345b441ff",
+  "dataset_version": "7ad40e1547e621e8",
+  "source_rows": 19714,
+  "preprocessing_counts": {
+    "input_rows": 19714,
+    "excluded_structurally_invalid_rows": 0,
+    "retained_rows": 19714,
+    "retained_negative_altitude_rows": 9,
+    "retained_zero_ground_speed_rows": 167,
+    "retained_zero_heading_rows": 421,
+    "retained_duplicate_aircraft_timestamp_rows": 1791
+  },
+  "split": {
+    "strategy": "strict_chronological_and_aircraft_group_disjoint",
+    "chronological_training_quantile": 0.8,
+    "cutoff_timestamp": "2022-09-12 19:59:44.400000",
+    "training_rows": 15771,
+    "training_aircraft": 4094,
+    "validation_rows": 1147,
+    "validation_aircraft": 852,
+    "aircraft_overlap": 0,
+    "excluded_rows": 2796,
+    "excluded_later_rows_from_training_aircraft": 2796
+  },
+  "features": {
+    "feature_sets": {
+      "core_7": [
+        "altitude_ft",
+        "ground_speed_kts",
+        "heading_sin",
+        "heading_cos",
+        "latitude",
+        "longitude",
+        "range_nm",
+        "bearing_sin",
+        "bearing_cos"
+      ],
+      "position_state": [
+        "altitude_ft",
+        "ground_speed_kts",
+        "heading_sin",
+        "heading_cos",
+        "latitude",
+        "longitude"
+      ],
+      "relative_position_state": [
+        "altitude_ft",
+        "ground_speed_kts",
+        "heading_sin",
+        "heading_cos",
+        "range_nm",
+        "bearing_sin",
+        "bearing_cos"
+      ],
+      "context": [
+        "altitude_ft",
+        "ground_speed_kts",
+        "heading_sin",
+        "heading_cos",
+        "latitude",
+        "longitude",
+        "range_nm",
+        "bearing_sin",
+        "bearing_cos",
+        "data_age_sec",
+        "altitude_is_gnss"
+      ],
+      "trajectory": [
+        "altitude_ft",
+        "ground_speed_kts",
+        "heading_sin",
+        "heading_cos",
+        "latitude",
+        "longitude",
+        "range_nm",
+        "bearing_sin",
+        "bearing_cos",
+        "data_age_sec",
+        "altitude_is_gnss",
+        "log_time_delta_seconds",
+        "altitude_change_ft",
+        "vertical_rate_fpm",
+        "speed_change_kts",
+        "heading_change_deg",
+        "track_speed_kts",
+        "ground_speed_discrepancy_kts"
+      ]
+    },
+    "saved_baseline": {
+      "algorithm": "IsolationForest",
+      "feature_set": "trajectory",
+      "contamination": 0.05
+    },
+    "trajectory_gap_seconds": 600.0
+  },
+  "ground_truth_labels_available": false,
+  "ground_truth_metrics_calculated": false,
+  "dependencies": {
+    "python": "3.10.11",
+    "pandas": "2.3.3",
+    "scikit_learn": "1.7.2",
+    "joblib": "1.5.3"
+  },
+  "quality_audit_files": [
+    "adsb_anomalies_only.csv",
+    "adsb_predictions.csv",
+    "adsb_with_predictions.csv",
+    "tartanaviation_adsb_19k_clean.csv"
+  ]
+}
