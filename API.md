@@ -4,12 +4,23 @@ The Flask backend loads the Phase 1 joblib artifacts once when the application s
 
 ## Start
 
+Development:
+
 ```powershell
 python -m pip install -r requirements.txt
 python app.py
 ```
 
-The default address is `http://127.0.0.1:5000`. Configure `HOST`, `PORT`, `LOG_LEVEL`, and comma-separated `CORS_ORIGINS` with environment variables. CORS defaults to `*` for local development; set explicit trusted origins in deployment.
+Production WSGI:
+
+```powershell
+set FLASK_ENV=production
+set FLASK_DEBUG=0
+set CORS_ORIGINS=http://127.0.0.1:5000
+waitress-serve --host=0.0.0.0 --port=5000 wsgi:application
+```
+
+The default address is `http://127.0.0.1:5000`. Configure `HOST`, `PORT`, `LOG_LEVEL`, comma-separated `CORS_ORIGINS`, and `MAX_REQUEST_BYTES`. CORS defaults to `*` only for development; production is same-origin or explicitly configured by `CORS_ORIGINS`. Keep `FLASK_DEBUG=0` in production.
 
 ## Manual prediction
 
@@ -59,6 +70,19 @@ Historical source observations are preprocessed and scored once at startup, then
 The dashboard is served at `/` with its local CSS and JavaScript assets. This does not add or replace an API endpoint. Chart.js, Leaflet, web fonts, and OpenStreetMap tiles are loaded from their public CDNs, so internet access is required for those assets; the observation table and API features continue to work if a visualization library cannot load.
 
 All errors share the structured response shape. Unknown aircraft IDs return 404. The explanation is a one-feature-at-a-time reference perturbation through the actual saved model, compared with training medians. It is a local score sensitivity, not a causal explanation; correlated features interact and effects are not additive. Data-quality flags, model statistical anomalies, and potential operational flight behavior are kept distinct. This project has no independent ground-truth labels, so predictions must not be presented as validated aviation safety determinations.
+
+## Phase 4 advanced analysis
+
+- `GET /api/aircraft/{aircraft_id}/analysis` now includes consecutive-observation behavior analysis, model explanations for anomalous records, a behavior fingerprint, monitoring priority, and an anomaly event timeline.
+- `GET /api/patterns` returns descriptive dataset patterns: repeated anomalous aircraft, hour-of-day counts, top movement summaries, and 0.1-degree latitude/longitude clusters containing at least two anomalous observations.
+- `GET /api/aircraft/{aircraft_id}/report` returns the downloadable JSON analysis document.
+- `GET /api/aircraft/{aircraft_id}/export.csv` returns timestamped aircraft observations and model labels as a CSV attachment.
+
+Behavior fingerprints use actual historical observations only. Ranges are 25th-75th percentile bands, heading variation is a linear summary of observed headings, and trajectory changes are derived from adjacent observations with positive intervals no longer than 600 seconds. A fingerprint for an individual aircraft is reported only with at least five observations. Latest observations are compared separately with the overall training distribution and, when sufficient history exists, with that aircraft's median/MAD profile.
+
+The monitoring priority index is a deterministic 0-100 review indicator: up to 40 points for the maximum model anomaly score, 30 for repeated anomaly frequency, 20 for unusual movement magnitude, and 10 for source reliability. It uses Low (0-34.9), Elevated (35-69.9), and High (70-100) labels. It is not a validated aviation safety risk score and must not be described as evidence of danger.
+
+Geographic clusters are 0.1-degree grid buckets with a minimum of two model-anomalous observations. Cluster co-location is not proof of an incident, route anomaly, or shared cause. Pattern combinations and feature frequencies remain descriptive model output because independent aviation labels are unavailable.
 
 ## Tests
 

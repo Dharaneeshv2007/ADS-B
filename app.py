@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, request, send_from_directory
 from flask_cors import CORS
 
 from input_validation import APIError, validate_manual_payload
@@ -36,10 +36,13 @@ def create_app(
     history_service: HistoricalAnalysisService | None = None,
 ) -> Flask:
     app = Flask(__name__)
+    production = os.environ.get("FLASK_ENV", "development").lower() == "production"
     app.config.update(
         ARTIFACT_DIR=ROOT / "artifacts",
         HISTORICAL_DATASET=ROOT / "tartanaviation_adsb_19k_clean.csv",
-        CORS_ORIGINS=os.environ.get("CORS_ORIGINS", "*"),
+        CORS_ORIGINS=os.environ.get("CORS_ORIGINS", "" if production else "*"),
+        ENVIRONMENT=os.environ.get("FLASK_ENV", "development"),
+        MAX_CONTENT_LENGTH=int(os.environ.get("MAX_REQUEST_BYTES", "16384")),
     )
     if config:
         app.config.update(config)
@@ -47,7 +50,15 @@ def create_app(
     origins = app.config["CORS_ORIGINS"]
     if isinstance(origins, str) and origins != "*":
         origins = [origin.strip() for origin in origins.split(",") if origin.strip()]
-    CORS(app, resources={r"/api/*": {"origins": origins}, r"/health": {"origins": origins}})
+    if origins:
+        CORS(app, resources={r"/api/*": {"origins": origins}, r"/health": {"origins": origins}})
+
+    @app.after_request
+    def add_security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        return response
 
     loaded_model = model_service or ModelLoadingService(Path(app.config["ARTIFACT_DIR"]))
     explanation_service = ExplanationService(loaded_model)
@@ -98,6 +109,22 @@ def create_app(
     @app.get("/api/aircraft/<aircraft_id>/analysis")
     def aircraft_analysis(aircraft_id: str):
         return _success(get_aircraft_result(aircraft_id, historical))
+
+    @app.get("/api/aircraft/<aircraft_id>/report")
+    def aircraft_report(aircraft_id: str):
+        analysis = get_aircraft_result(aircraft_id, historical)
+        history = historical.history(aircraft_id)
+        return _success({"report_type": "aircraft_behavior_analysis", "aircraft": history["aircraft_id"], "observation_count": history["observation_count"], "analysis": analysis, "limitations": ["Unsupervised model output, not ground truth", "No validated aviation safety determination", "Individual profile is used only when at least five observations exist"]})
+
+    @app.get("/api/aircraft/<aircraft_id>/export.csv")
+    def aircraft_csv_export(aircraft_id: str):
+        csv_text = historical.export_aircraft_csv(aircraft_id)
+        safe_id = "".join(character for character in aircraft_id if character.isalnum() or character in "-_") or "aircraft"
+        return Response(csv_text, mimetype="text/csv", headers={"Content-Disposition": f'attachment; filename="{safe_id}_analysis.csv"'})
+
+    @app.get("/api/patterns")
+    def anomaly_patterns():
+        return _success(historical.pattern_discovery())
 
     @app.get("/api/model")
     def model_information():
@@ -185,5 +212,6 @@ if __name__ == "__main__":
     app.run(
         host=os.environ.get("HOST", "127.0.0.1"),
         port=int(os.environ.get("PORT", "5000")),
-        debug=False,
+        debug=os.environ.get("FLASK_DEBUG", "0") == "1",
+        use_reloader=False,
     )

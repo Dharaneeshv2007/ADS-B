@@ -101,6 +101,24 @@ class PredictionAPITests(unittest.TestCase):
         ]
         self.assertEqual(analysis["anomalous_timestamps"], expected_timestamps)
 
+    def test_phase4_analysis_endpoints_are_observation_level(self) -> None:
+        analysis = self.client.get(f"/api/aircraft/{self.aircraft_id}/analysis")
+        patterns = self.client.get("/api/patterns")
+        report = self.client.get(f"/api/aircraft/{self.aircraft_id}/report")
+        export = self.client.get(f"/api/aircraft/{self.aircraft_id}/export.csv")
+        self.assertEqual(analysis.status_code, 200)
+        analysis_data = analysis.get_json()["data"]
+        self.assertIn("behavior_fingerprint", analysis_data)
+        self.assertIn("monitoring_priority", analysis_data)
+        self.assertIn("anomaly_event_timeline", analysis_data)
+        self.assertEqual(patterns.status_code, 200)
+        self.assertIn("geographic_clusters", patterns.get_json()["data"])
+        self.assertEqual(report.status_code, 200)
+        self.assertEqual(report.get_json()["data"]["report_type"], "aircraft_behavior_analysis")
+        self.assertEqual(export.status_code, 200)
+        self.assertEqual(export.mimetype, "text/csv")
+        self.assertIn("model_label", export.get_data(as_text=True).splitlines()[0])
+
     def test_unknown_aircraft_has_structured_404(self) -> None:
         response = self.client.get("/api/aircraft/not-in-dataset/history")
         self.assertEqual(response.status_code, 404)

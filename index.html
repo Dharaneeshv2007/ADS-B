@@ -27,6 +27,7 @@
                 <a class="rail-link is-active" href="#overview"><span class="nav-glyph" aria-hidden="true">◫</span>Overview</a>
                 <a class="rail-link" href="#analysis"><span class="nav-glyph" aria-hidden="true">⌁</span>Observation analysis</a>
                 <a class="rail-link" href="#recent"><span class="nav-glyph" aria-hidden="true">◷</span>Recent flags</a>
+                <a class="rail-link" href="#patterns"><span class="nav-glyph" aria-hidden="true">◈</span>Pattern discovery</a>
             </nav>
             <div class="rail-bottom">
                 <div class="model-chip"><span class="status-light" id="rail-model-light"></span><span><strong id="rail-model-name">Connecting</strong><small id="rail-model-detail">Checking model service</small></span></div>
@@ -61,6 +62,11 @@
                     <p class="table-footnote">Recent refers to timestamp order within the historical dataset, not live traffic.</p>
                 </section>
 
+                <section class="panel patterns-panel" id="patterns" aria-labelledby="patterns-title">
+                    <div class="panel-heading"><div><p class="eyebrow">DATASET-WIDE MODEL OUTPUT</p><h2 id="patterns-title">Anomaly pattern discovery</h2></div><span class="panel-meta">Descriptive only</span></div>
+                    <div class="patterns-grid" id="patterns-content"><p class="table-empty">Loading pattern summary…</p></div>
+                </section>
+
                 <section class="analysis-section" id="analysis" aria-labelledby="analysis-title">
                     <div class="section-heading"><div><p class="eyebrow">OBSERVATION WORKBENCH</p><h2 id="analysis-title">Prediction analysis</h2></div><div class="mode-tabs" role="tablist" aria-label="Prediction mode"><button class="mode-tab is-selected" id="tab-manual" type="button" role="tab" aria-selected="true" aria-controls="manual-panel" data-mode="manual">Manual prediction</button><button class="mode-tab" id="tab-history" type="button" role="tab" aria-selected="false" aria-controls="history-panel" data-mode="history">Historical analysis</button></div></div>
 
@@ -90,9 +96,13 @@
                     <section class="mode-panel" id="history-panel" role="tabpanel" aria-labelledby="tab-history" hidden>
                         <article class="panel history-search-panel"><form id="history-form" class="history-search-form"><label class="field search-field" for="history-aircraft-id"><span>Aircraft ID</span><input id="history-aircraft-id" name="aircraft_id" type="text" maxlength="64" autocomplete="off" required placeholder="Enter an ID from the source dataset"></label><button class="primary-button" id="history-submit" type="submit"><span class="button-label">Load history</span><span class="button-spinner" aria-hidden="true"></span><span aria-hidden="true">⌕</span></button></form><div class="form-error" id="history-error" role="alert" hidden></div></article>
                         <div class="history-content" id="history-content" hidden>
-                            <div class="history-heading-row"><div><p class="eyebrow">AIRCRAFT HISTORY</p><h3 id="history-aircraft-title">—</h3></div><span class="history-date-range" id="history-date-range">—</span></div>
+                            <div class="history-heading-row"><div><p class="eyebrow">AIRCRAFT HISTORY</p><h3 id="history-aircraft-title">—</h3></div><div class="history-actions"><span class="history-date-range" id="history-date-range">—</span><button class="quiet-button" id="export-aircraft-csv" type="button">CSV export</button><button class="quiet-button" id="download-aircraft-report" type="button">Download report</button></div></div>
                             <section class="history-metrics" aria-label="Selected aircraft historical summary"><article class="metric-card"><span class="metric-label">OBSERVATIONS</span><strong class="metric-value" id="history-total">—</strong></article><article class="metric-card metric-alert"><span class="metric-label">ANOMALOUS</span><strong class="metric-value" id="history-anomalies">—</strong></article><article class="metric-card"><span class="metric-label">ANOMALY FREQUENCY</span><strong class="metric-value" id="history-rate">—</strong></article><article class="metric-card"><span class="metric-label">NORMAL</span><strong class="metric-value" id="history-normal">—</strong></article></section>
                             <p class="assessment-note" id="history-assessment"></p>
+                            <div class="advanced-grid">
+                                <article class="panel fingerprint-panel"><div class="panel-heading"><div><p class="eyebrow">AIRCRAFT BEHAVIOR FINGERPRINT</p><h3>Historical profile</h3></div></div><div id="fingerprint-content" class="advanced-content"></div></article>
+                                <article class="panel priority-panel"><div class="panel-heading"><div><p class="eyebrow">MONITORING PRIORITY</p><h3>Review indicator</h3></div></div><div id="priority-content" class="advanced-content"></div></article>
+                            </div>
                             <div class="chart-grid">
                                 <article class="panel chart-panel chart-donut"><div class="panel-heading"><div><p class="eyebrow">DISTRIBUTION</p><h3>Normal vs anomalous</h3></div></div><div class="chart-wrap chart-wrap-donut"><canvas id="distribution-chart" aria-label="Normal and anomalous observation distribution"></canvas></div></article>
                                 <article class="panel chart-panel chart-wide"><div class="panel-heading"><div><p class="eyebrow">ALTITUDE PROFILE</p><h3>Altitude over time</h3></div><span class="panel-meta">ft</span></div><div class="chart-wrap"><canvas id="altitude-chart" aria-label="Altitude by observation timestamp"></canvas></div></article>

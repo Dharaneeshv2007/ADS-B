@@ -156,9 +156,10 @@ async function loadDashboard() {
     const refresh = $("refresh-dashboard");
     refresh.disabled = true;
     clearError($("dashboard-error"));
-    const [modelResult, healthResult] = await Promise.allSettled([
+    const [modelResult, healthResult, patternsResult] = await Promise.allSettled([
         apiRequest("/api/model"),
-        apiRequest("/health")
+        apiRequest("/health"),
+        apiRequest("/api/patterns")
     ]);
 
     if (modelResult.status === "fulfilled") {
@@ -169,6 +170,12 @@ async function loadDashboard() {
     } else {
         setModelStatus(false, null);
         showError($("dashboard-error"), modelResult.reason.message);
+    }
+
+    if (patternsResult.status === "fulfilled") {
+        renderPatterns(patternsResult.value);
+    } else {
+        $("patterns-content").textContent = "Pattern discovery is unavailable.";
     }
 
     if (healthResult.status === "fulfilled") {
@@ -404,6 +411,8 @@ function renderHistory(history, analysis) {
         ? `${formatTimestamp(dates[0], { second: undefined })} – ${formatTimestamp(dates[dates.length - 1], { second: undefined })}`
         : "No timestamps";
     currentAnalysis = analysis;
+    renderFingerprint(analysis.behavior_fingerprint);
+    renderPriority(analysis.monitoring_priority);
     renderCharts(observations, analysis);
     renderMap(observations);
     renderSuspicious(analysis.most_suspicious_observations || []);
@@ -613,6 +622,103 @@ function renderObservationTable() {
     });
 }
 
+function renderPatterns(data) {
+    const container = $("patterns-content");
+    container.replaceChildren();
+    const cards = [
+        ["Frequently anomalous movement", (data.frequently_anomalous_features || []).slice(0, 5).map((item) => `${friendlyFeatureName(item.feature)}: ${formatNumber(item.count)} (${percentFormat.format(item.share_of_anomalies * 100)}%)`).join(" · ") || "No supporting features"],
+        ["Repeated unusual aircraft", (data.repeated_unusual_aircraft || []).slice(0, 5).map((item) => `${item.aircraft_id}: ${item.anomalous_observation_count}`).join(" · ") || "No aircraft met the repeat threshold"],
+        ["Time pattern", (data.time_patterns || []).sort((a, b) => b.anomalous_observations - a.anomalous_observations).slice(0, 5).map((item) => `${String(item.hour_utc).padStart(2, "0")}:00 UTC · ${item.anomalous_observations}`).join(" · ") || "No timestamp pattern"],
+        ["Geographic clusters", (data.geographic_clusters || []).slice(0, 5).map((item) => `${formatNumber(item.latitude_bucket, 1)}, ${formatNumber(item.longitude_bucket, 1)} · ${item.anomalous_observations}`).join(" · ") || "No cluster met the minimum count"]
+    ];
+    cards.forEach(([title, detail]) => {
+        const card = document.createElement("article");
+        card.className = "pattern-card";
+        const heading = document.createElement("h3");
+        heading.textContent = title;
+        const text = document.createElement("p");
+        text.textContent = detail;
+        card.append(heading, text);
+        container.append(card);
+    });
+}
+
+function renderFingerprint(data) {
+    const container = $("fingerprint-content");
+    container.replaceChildren();
+    if (!data) return;
+    const altitude = data.typical_altitude_range || {};
+    const speed = data.typical_speed_range || {};
+    const latest = data.latest_vs_overall_training_distribution || {};
+    const individual = data.latest_vs_individual_profile || {};
+    const items = [
+        ["Typical altitude", `${formatNumber(altitude.q25)}–${formatNumber(altitude.q75)} ft`],
+        ["Typical speed", `${formatNumber(speed.q25, 1)}–${formatNumber(speed.q75, 1)} kt`],
+        ["Typical heading", `${formatNumber(data.typical_heading_deg, 1)}° · span ${formatNumber(data.heading_span_deg, 1)}°`],
+        ["Latest vs training", `Altitude percentile ${formatNumber(latest.altitude_ft?.training_percentile, 1)}; speed percentile ${formatNumber(latest.ground_speed_kts?.training_percentile, 1)}`],
+        ["Latest vs aircraft", individual.available ? `Altitude robust z ${formatNumber(individual.altitude_robust_z, 2)}; speed robust z ${formatNumber(individual.speed_robust_z, 2)}` : individual.reason]
+    ];
+    items.forEach(([label, value]) => {
+        const row = document.createElement("div");
+        row.className = "advanced-row";
+        const key = document.createElement("span");
+        key.textContent = label;
+        const strong = document.createElement("strong");
+        strong.textContent = value;
+        row.append(key, strong);
+        container.append(row);
+    });
+}
+
+function renderPriority(data) {
+    const container = $("priority-content");
+    container.replaceChildren();
+    if (!data) return;
+    const badge = document.createElement("div");
+    badge.className = `priority-badge priority-${String(data.label).toLowerCase()}`;
+    badge.innerHTML = `<strong>${formatNumber(data.priority_index_0_100, 1)}</strong><span>${data.label} review priority</span>`;
+    container.append(badge);
+    const components = data.components || {};
+    Object.entries(components).forEach(([key, value]) => {
+        const row = document.createElement("div");
+        row.className = "advanced-row";
+        const label = document.createElement("span");
+        label.textContent = key.replaceAll("_", " ");
+        const strong = document.createElement("strong");
+        strong.textContent = formatNumber(value, 1);
+        row.append(label, strong);
+        container.append(row);
+    });
+    const scope = document.createElement("p");
+    scope.className = "advanced-disclaimer";
+    scope.textContent = data.scope;
+    container.append(scope);
+}
+
+async function downloadAircraftReport() {
+    if (!currentAnalysis) return;
+    const id = encodeURIComponent(currentAnalysis.aircraft_id);
+    try {
+        const report = await apiRequest(`/api/aircraft/${id}/report`);
+        const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `${currentAnalysis.aircraft_id}_behavior_report.json`;
+        link.click();
+        URL.revokeObjectURL(url);
+    } catch (error) {
+        showError($("history-error"), error.message);
+    }
+}
+
+function exportAircraftCsv() {
+    if (!currentAnalysis) return;
+    const link = document.createElement("a");
+    link.href = `${API_BASE}/api/aircraft/${encodeURIComponent(currentAnalysis.aircraft_id)}/export.csv`;
+    link.click();
+}
+
 function bindEvents() {
     document.querySelectorAll(".mode-tab").forEach((tab) => tab.addEventListener("click", () => switchMode(tab.dataset.mode)));
     document.querySelectorAll(".rail-link").forEach((link) => link.addEventListener("click", () => {
@@ -626,6 +732,8 @@ function bindEvents() {
     $("observation-filter").addEventListener("change", renderObservationTable);
     $("observation-sort").addEventListener("change", renderObservationTable);
     $("refresh-dashboard").addEventListener("click", loadDashboard);
+    $("export-aircraft-csv").addEventListener("click", exportAircraftCsv);
+    $("download-aircraft-report").addEventListener("click", downloadAircraftReport);
 }
 
 bindEvents();

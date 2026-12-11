@@ -117,12 +117,13 @@ Isolation Forest is an **unsupervised anomaly detection algorithm** that isolate
 
 ---
 
-## 📊 Project Results
+## 📊 Verification status
 
-- ✔️ Successfully detected abnormal flight trajectories
-- ✔️ Visualized anomalous aircraft movements
-- ✔️ Processed real-world ADS-B data efficiently
-- ✔️ Achieved approximately **87% detection accuracy**
+- The system loads and reuses the saved Isolation Forest, scaler, and imputer.
+- The historical dashboard has 269-observation and one-observation browser/API coverage.
+- Automated pytest coverage includes new observations, invalid measurements, historical categories, exports, unknown IDs, and concurrent requests.
+- Independent ground truth is not available, so detection accuracy is not claimed.
+- Model flags are statistical observations and require operational review.
 
 ---
 
@@ -168,20 +169,65 @@ cd ADS-B
 pip install -r requirements.txt
 ```
 
-### Run the Project
+### Run locally
 
 ```bash
+python -m pip install -r requirements.txt
 python app.py
 ```
 
+Open `http://127.0.0.1:5000`.
+
+### Run tests
+
+```bash
+pytest -q
+python -m unittest discover -s tests -v
+node --check script.js
+python -m compileall -q app.py services tests wsgi.py
+```
+
+### Run production locally
+
+Windows:
+
+```powershell
+set FLASK_ENV=production
+set FLASK_DEBUG=0
+set CORS_ORIGINS=http://127.0.0.1:5000
+waitress-serve --host=127.0.0.1 --port=5000 wsgi:application
+```
+
+Linux/container:
+
+```bash
+export FLASK_ENV=production
+export FLASK_DEBUG=0
+export CORS_ORIGINS=https://your-domain.example
+waitress-serve --host=0.0.0.0 --port=5000 wsgi:application
+```
+
+Or:
+
+```bash
+docker build -t ads-b-monitor .
+docker run --rm -p 5000:5000 ads-b-monitor
+```
+
+## Configuration
+
+Copy `.env.example` and set `CORS_ORIGINS` to exact allowed browser origins. `MAX_REQUEST_BYTES` limits JSON request size. `FLASK_DEBUG` is not enabled by the production entry point. Keep model artifacts and the source CSV in the deployment image or mount them read-only.
+
 ## 📈 Future Improvements
 
-- 🚀 Deep Learning (LSTM)
-- 🚀 Autoencoder based anomaly detection
-- 🚀 Real-time ADS-B streaming
-- 🚀 Live dashboard
-- 🚀 Explainable AI (SHAP)
-- 🚀 Multi-model ensemble learning
+- Independent labelled anomaly validation
+- Real-time ADS-B ingestion
+- Persistent request/audit logging
+- Authentication for restricted deployments
+- SHAP or native tree explanations where compatible
+- Automated browser test suite
+
+See `FINAL_PROJECT_REPORT.md`, `API.md`, and `PIPELINE.md` for architecture, limitations, validation, and API details.
 
 ---
 
