@@ -147,8 +147,9 @@ def engineer_features(
 def prepare_source_data(
     source: pd.DataFrame,
     max_trajectory_gap_seconds: float = 600.0,
+    retain_physical_violations: bool = False,
 ) -> tuple[pd.DataFrame, dict[str, int]]:
-    """Exclude structurally unusable rows while retaining physical outliers and duplicates."""
+    """Prepare source rows; optionally retain finite physical-domain violations for review."""
     required = ["aircraft_id", *NUMERIC_OBSERVATION_COLUMNS[:7], *TIMESTAMP_PARTS]
     missing = [column for column in required if column not in source]
     if missing:
@@ -163,12 +164,13 @@ def prepare_source_data(
     valid = frame["aircraft_id"].notna() & frame["timestamp"].notna()
     for column in NUMERIC_OBSERVATION_COLUMNS[:7]:
         valid &= np.isfinite(frame[column])
-    valid &= frame["latitude"].between(-90.0, 90.0)
-    valid &= frame["longitude"].between(-180.0, 180.0)
-    valid &= frame["ground_speed_kts"].ge(0.0)
-    valid &= frame["heading_deg"].between(0.0, 360.0)
-    valid &= frame["range_nm"].ge(0.0)
-    valid &= frame["bearing_deg"].between(-180.0, 180.0)
+    if not retain_physical_violations:
+        valid &= frame["latitude"].between(-90.0, 90.0)
+        valid &= frame["longitude"].between(-180.0, 180.0)
+        valid &= frame["ground_speed_kts"].ge(0.0)
+        valid &= frame["heading_deg"].between(0.0, 360.0)
+        valid &= frame["range_nm"].ge(0.0)
+        valid &= frame["bearing_deg"].between(-180.0, 180.0)
     counts = {
         "input_rows": int(len(frame)),
         "excluded_structurally_invalid_rows": int((~valid).sum()),

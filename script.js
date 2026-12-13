@@ -205,7 +205,8 @@ function getManualPayload(form) {
     const formData = new FormData(form);
     const payload = { aircraft_id: String(formData.get("aircraft_id")).trim() };
     ["altitude_ft", "ground_speed_kts", "heading_deg", "latitude", "longitude", "range_nm", "bearing_deg"].forEach((name) => {
-        payload[name] = Number(formData.get(name));
+        const value = formData.get(name);
+        payload[name] = value === "" ? null : Number(value);
     });
     return payload;
 }
@@ -234,23 +235,30 @@ function renderManualResult(data, payload) {
     const content = $("manual-result-content");
     content.replaceChildren();
     content.hidden = false;
-    const anomalous = data.prediction.is_anomaly;
+    const finalPrediction = data.decision.final_prediction;
+    const anomalous = finalPrediction === "ANOMALY";
+    const unknown = finalPrediction === "UNKNOWN";
 
     const header = document.createElement("div");
     header.className = "result-header";
     const classification = document.createElement("div");
     classification.className = "result-classification";
     const dot = document.createElement("span");
-    dot.className = `result-dot${anomalous ? " anomaly" : ""}`;
+    dot.className = `result-dot${anomalous ? " anomaly" : unknown ? " unknown" : ""}`;
     dot.setAttribute("aria-hidden", "true");
     const title = document.createElement("h3");
-    title.textContent = data.prediction.label;
+    title.textContent = finalPrediction;
     classification.append(dot, title);
     const aircraft = document.createElement("span");
     aircraft.className = "result-aircraft";
     aircraft.textContent = `ID ${data.aircraft_id}`;
     header.append(classification, aircraft);
     content.append(header);
+
+    const decisionSummary = document.createElement("p");
+    decisionSummary.className = `result-decision ${finalPrediction.toLowerCase()}`;
+    decisionSummary.textContent = `${data.decision.severity.toUpperCase()} · ${data.decision.explanation}`;
+    content.append(decisionSummary);
 
     const scores = document.createElement("div");
     scores.className = "score-block";
@@ -269,6 +277,41 @@ function renderManualResult(data, payload) {
         scores.append(item);
     });
     content.append(scores);
+
+    const detectionSection = document.createElement("section");
+    detectionSection.className = "result-section";
+    const detectionTitle = document.createElement("h4");
+    detectionTitle.textContent = "DETECTION RESULTS";
+    const detectionList = document.createElement("ul");
+    detectionList.className = "detection-list";
+    [
+        ["Isolation Forest", data.isolation_forest.prediction],
+        ["Physical thresholds", data.threshold_validation.threshold_violation
+            ? `${data.threshold_validation.violations.length} violation(s)`
+            : "No violations"],
+        ["Severity", data.decision.severity]
+    ].forEach(([label, value]) => {
+        const item = document.createElement("li");
+        const name = document.createElement("span");
+        name.textContent = label;
+        const result = document.createElement("strong");
+        result.textContent = value;
+        item.append(name, result);
+        detectionList.append(item);
+    });
+    detectionSection.append(detectionTitle, detectionList);
+    if (data.threshold_validation.violations.length) {
+        const violations = document.createElement("ul");
+        violations.className = "violation-list";
+        data.threshold_validation.violations.forEach((violation) => {
+            const item = document.createElement("li");
+            item.textContent = `${friendlyFeatureName(violation.feature)}: ${formatNumber(violation.actual_value, 2)} ${violation.threshold.unit}; configured ${JSON.stringify(violation.threshold)} — ${violation.reason}`;
+            item.classList.add(violation.severity);
+            violations.append(item);
+        });
+        detectionSection.append(violations);
+    }
+    content.append(detectionSection);
 
     const measurementSection = document.createElement("section");
     measurementSection.className = "result-section";
@@ -311,10 +354,18 @@ function renderManualResult(data, payload) {
 
     const context = document.createElement("p");
     context.className = `result-context${data.context.data_quality_flags.length ? "" : " is-clear"}`;
-    const flags = data.context.data_quality_flags.length
-        ? `Data-quality review: ${data.context.data_quality_flags.join(", ")}. `
-        : "No configured data-quality warnings for the submitted values. ";
-    context.textContent = `${flags}${data.prediction.scope} ${data.context.potentially_unusual_flight_behavior}.`;
+    const flags = [];
+    if (data.model_input.missing_measurements.length) {
+        flags.push(`Insufficient measurements: ${data.model_input.missing_measurements.join(", ")}.`);
+    }
+    if (data.threshold_validation.threshold_violation) {
+        flags.push("Configured threshold findings are listed above.");
+    }
+    if (data.context.data_quality_flags.length) {
+        flags.push(`Data-quality review: ${data.context.data_quality_flags.join(", ")}.`);
+    }
+    if (!flags.length) flags.push("No additional data-quality flags for the submitted values.");
+    context.textContent = `${flags.join(" ")} ${data.prediction.scope} ${data.context.potentially_unusual_flight_behavior}.`;
     content.append(context);
 }
 
@@ -400,10 +451,12 @@ function renderHistory(history, analysis) {
     $("history-aircraft-title").textContent = `Aircraft ${history.aircraft_id}`;
     const observations = analysis.observations || history.observations || [];
     const anomalyCount = analysis.anomaly_frequency.anomalous_observations;
-    const normalCount = observations.length - anomalyCount;
+    const normalCount = observations.filter((item) => item.prediction === "Normal").length;
+    const unknownCount = observations.filter((item) => item.prediction === "Unknown").length;
     $("history-total").textContent = numberFormat.format(history.observation_count);
     $("history-anomalies").textContent = numberFormat.format(anomalyCount);
     $("history-normal").textContent = numberFormat.format(normalCount);
+    $("history-unknown").textContent = numberFormat.format(unknownCount);
     $("history-rate").textContent = `${percentFormat.format(analysis.anomaly_frequency.rate * 100)}%`;
     $("history-assessment").textContent = analysis.historical_assessment.summary;
     const dates = observations.map((item) => item.timestamp).filter(Boolean).sort();
@@ -444,11 +497,12 @@ function renderCharts(observations, analysis) {
     const blue = colors.getPropertyValue("--blue").trim();
     const red = colors.getPropertyValue("--red").trim();
     const green = colors.getPropertyValue("--green").trim();
+    const amber = colors.getPropertyValue("--amber").trim();
     const dim = colors.getPropertyValue("--dim").trim();
     const grid = "rgba(143, 164, 177, .12)";
     const sorted = [...observations].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
     const labels = sorted.map((item) => formatTimestamp(item.timestamp));
-    const pointColors = sorted.map((item) => item.is_anomaly ? red : cyan);
+    const pointColors = sorted.map((item) => item.is_anomaly ? red : item.prediction === "Unknown" ? amber : cyan);
     const commonOptions = {
         responsive: true,
         maintainAspectRatio: false,
@@ -466,7 +520,7 @@ function renderCharts(observations, analysis) {
     destroyChart("distribution");
     charts.set("distribution", new Chart($("distribution-chart"), {
         type: "doughnut",
-        data: { labels: ["Normal", "Anomalous"], datasets: [{ data: [observations.length - analysis.anomaly_frequency.anomalous_observations, analysis.anomaly_frequency.anomalous_observations], backgroundColor: [green, red], borderColor: ["#17232e", "#17232e"], borderWidth: 3, hoverOffset: 4 }] },
+        data: { labels: ["Normal", "Anomalous", "Unknown"], datasets: [{ data: [observations.filter((item) => item.prediction === "Normal").length, analysis.anomaly_frequency.anomalous_observations, observations.filter((item) => item.prediction === "Unknown").length], backgroundColor: [green, red, amber], borderColor: ["#17232e", "#17232e", "#17232e"], borderWidth: 3, hoverOffset: 4 }] },
         options: { responsive: true, maintainAspectRatio: false, cutout: "72%", plugins: { legend: { display: true, position: "right", labels: { color: "#b3c0c8", boxWidth: 8, boxHeight: 8, padding: 18, font: { size: 10 } } }, tooltip: commonOptions.plugins.tooltip } }
     }));
 
@@ -496,10 +550,10 @@ function renderCharts(observations, analysis) {
     lineChart("heading", "heading-chart", "Circular heading change", headingDeltas, "#c1a977", "deg");
 
     destroyChart("timeline");
-    const timelinePoints = sorted.map((item) => ({ x: new Date(item.timestamp).getTime(), y: item.scores.anomaly_score, anomaly: item.is_anomaly }));
+    const timelinePoints = sorted.map((item) => ({ x: new Date(item.timestamp).getTime(), y: item.scores.anomaly_score, anomaly: item.is_anomaly, prediction: item.prediction }));
     charts.set("timeline", new Chart($("timeline-chart"), {
         type: "scatter",
-        data: { datasets: [{ data: timelinePoints, showLine: true, borderColor: "#628596", borderWidth: 1, pointRadius: 3, pointHoverRadius: 5, pointBackgroundColor: timelinePoints.map((point) => point.anomaly ? red : cyan), pointBorderWidth: 0 }] },
+        data: { datasets: [{ data: timelinePoints, showLine: true, borderColor: "#628596", borderWidth: 1, pointRadius: 3, pointHoverRadius: 5,         pointBackgroundColor: timelinePoints.map((point) => point.anomaly ? red : point.prediction === "Unknown" ? amber : cyan), pointBorderWidth: 0 }] },
         options: {
             ...commonOptions,
             parsing: false,
@@ -539,11 +593,11 @@ function renderMap(observations) {
     points.forEach((item) => {
         const marker = L.circleMarker([Number(item.features.latitude), Number(item.features.longitude)], {
             radius: item.is_anomaly ? 6 : 4,
-            color: item.is_anomaly ? "#e47d77" : "#79b9d1",
+            color: item.is_anomaly ? "#e47d77" : item.prediction === "Unknown" ? "#e4b96c" : "#79b9d1",
             weight: 1,
-            fillColor: item.is_anomaly ? "#e47d77" : "#79b9d1",
+            fillColor: item.is_anomaly ? "#e47d77" : item.prediction === "Unknown" ? "#e4b96c" : "#79b9d1",
             fillOpacity: .85
-        }).bindPopup(`${formatTimestamp(item.timestamp)}<br>${item.is_anomaly ? "Anomaly" : "Normal"} · score ${formatNumber(item.scores.anomaly_score, 5)}`);
+        }).bindPopup(`${formatTimestamp(item.timestamp)}<br>${item.prediction} · score ${formatNumber(item.scores.anomaly_score, 5)}`);
         marker.addTo(mapInstance);
         mapLayers.push(marker);
     });
@@ -592,7 +646,8 @@ function renderObservationTable() {
     const sort = $("observation-sort").value;
     let observations = [...currentAnalysis.observations];
     if (filter === "anomaly") observations = observations.filter((item) => item.is_anomaly);
-    if (filter === "normal") observations = observations.filter((item) => !item.is_anomaly);
+    if (filter === "normal") observations = observations.filter((item) => item.prediction === "Normal");
+    if (filter === "unknown") observations = observations.filter((item) => item.prediction === "Unknown");
     if (sort === "newest") observations.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
     if (sort === "oldest") observations.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
     if (sort === "score") observations.sort((a, b) => b.scores.anomaly_score - a.scores.anomaly_score);
@@ -601,7 +656,7 @@ function renderObservationTable() {
     body.replaceChildren();
     if (!observations.length) {
         const row = body.insertRow();
-        appendCell(row, "No observations match this filter.", "table-empty").colSpan = 7;
+        appendCell(row, "No observations match this filter.", "table-empty").colSpan = 10;
         return;
     }
     observations.forEach((item) => {
@@ -610,9 +665,22 @@ function renderObservationTable() {
         appendCell(row, formatTimestamp(item.timestamp));
         const statusCell = row.insertCell();
         const status = document.createElement("span");
-        status.className = `status-badge${item.is_anomaly ? " anomaly" : ""}`;
+        status.className = `status-badge${item.is_anomaly ? " anomaly" : item.prediction === "Unknown" ? " unknown" : ""}`;
         status.textContent = item.prediction;
         statusCell.append(status);
+        const isolationForestCell = row.insertCell();
+        const isolationForestStatus = document.createElement("span");
+        isolationForestStatus.className = `status-badge${item.isolation_forest.is_anomaly ? " anomaly" : ""}`;
+        isolationForestStatus.textContent = item.isolation_forest.prediction;
+        isolationForestCell.append(isolationForestStatus);
+        const violations = item.threshold_validation.violations || [];
+        const thresholdCell = appendCell(
+            row,
+            violations.length ? `${violations.length} violation(s)` : "Clear",
+            violations.some((violation) => violation.severity === "critical") ? "quality-count" : ""
+        );
+        thresholdCell.title = violations.map((violation) => `${violation.feature}: ${violation.reason}`).join("; ");
+        appendCell(row, item.decision.severity);
         appendCell(row, `${formatNumber(item.features.altitude_ft)} ft`);
         appendCell(row, `${formatNumber(item.features.ground_speed_kts, 1)} kt`);
         appendCell(row, `${formatNumber(item.features.heading_deg, 1)}°`);

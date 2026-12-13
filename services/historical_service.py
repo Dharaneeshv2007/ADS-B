@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from adsb_preprocessing import prepare_source_data
+from services.hybrid_detection import HybridDetectionService
 from services.model_loader import ModelLoadingService
 
 
@@ -36,11 +37,17 @@ def _json_number(value: Any) -> float | None:
 
 
 class HistoricalAnalysisService:
-    def __init__(self, dataset_path: Path, model_service: ModelLoadingService):
+    def __init__(
+        self,
+        dataset_path: Path,
+        model_service: ModelLoadingService,
+        hybrid_service: HybridDetectionService,
+    ):
         self.dataset_path = Path(dataset_path)
         if not self.dataset_path.is_file():
             raise FileNotFoundError(f"Historical ADS-B dataset not found: {self.dataset_path}")
         self.model_service = model_service
+        self.hybrid_service = hybrid_service
         raw = pd.read_csv(self.dataset_path, low_memory=False)
         raw["source_row_number"] = np.arange(len(raw))
         raw["_raw_data_age_sec"] = pd.to_numeric(raw.get("data_age_sec"), errors="coerce")
@@ -48,10 +55,28 @@ class HistoricalAnalysisService:
             model_service.metadata.get("features", {}).get("trajectory_gap_seconds", 600.0)
         )
         prepared, self.preprocessing_counts = prepare_source_data(
-            raw, max_trajectory_gap_seconds=trajectory_gap
+            raw,
+            max_trajectory_gap_seconds=trajectory_gap,
+            retain_physical_violations=True,
         )
         scores = model_service.score_features(prepared)
-        prepared["_prediction"] = scores["predictions"]
+        evaluations = [
+            hybrid_service.evaluate(row, int(prediction))
+            for row, prediction in zip(
+                prepared.to_dict(orient="records"), scores["predictions"]
+            )
+        ]
+        prepared["_if_prediction"] = scores["predictions"]
+        prepared["_threshold_validation"] = [
+            threshold_result for threshold_result, _ in evaluations
+        ]
+        prepared["_decision"] = [decision for _, decision in evaluations]
+        prepared["_prediction"] = [
+            -1 if decision["final_prediction"] == "ANOMALY"
+            else 0 if decision["final_prediction"] == "UNKNOWN"
+            else 1
+            for _, decision in evaluations
+        ]
         prepared["_decision_score"] = scores["decision_scores"]
         prepared["_anomaly_score"] = scores["anomaly_scores"]
         self._observations = prepared
@@ -63,6 +88,8 @@ class HistoricalAnalysisService:
         total = len(self._observations)
         anomalous = self._observations["_prediction"].eq(-1)
         anomaly_count = int(anomalous.sum())
+        normal_count = int(self._observations["_prediction"].eq(1).sum())
+        unknown_count = int(self._observations["_prediction"].eq(0).sum())
         recent_rows = self._observations.loc[anomalous].sort_values(
             ["timestamp", "_anomaly_score"], ascending=[False, False], kind="mergesort"
         ).head(recent_limit)
@@ -81,13 +108,17 @@ class HistoricalAnalysisService:
         ]
         timestamps = self._observations["timestamp"]
         return {
-            "source": "saved-model predictions over the cached historical dataset",
+            "source": "hybrid predictions over the cached historical dataset",
             "ground_truth_labels_available": False,
             "total_observations": total,
             "unique_aircraft": int(self._observations["aircraft_id"].nunique()),
-            "normal_observations": total - anomaly_count,
+            "normal_observations": normal_count,
             "anomalous_observations": anomaly_count,
-            "anomaly_percentage": anomaly_count / total * 100.0 if total else 0.0,
+            "unknown_observations": unknown_count,
+            "anomaly_percentage": (
+                anomaly_count / (normal_count + anomaly_count) * 100.0
+                if normal_count + anomaly_count else 0.0
+            ),
             "dataset_period": {
                 "start": timestamps.min().isoformat() if total else None,
                 "end": timestamps.max().isoformat() if total else None,
@@ -106,8 +137,7 @@ class HistoricalAnalysisService:
             raise AircraftNotFoundError(key)
         return rows
 
-    @staticmethod
-    def _observation_record(row: pd.Series) -> dict[str, Any]:
+    def _observation_record(self, row: pd.Series) -> dict[str, Any]:
         timestamp = row["timestamp"]
         heading = _json_number(row.get("heading_deg"))
         ground_speed = _json_number(row.get("ground_speed_kts"))
@@ -127,15 +157,37 @@ class HistoricalAnalysisService:
         if data_age is not None and data_age > 10:
             quality_flags.append("stale_data_age_over_10_seconds")
 
+        model_prediction = int(row["_if_prediction"])
+        decision = row["_decision"]
+        final_prediction = decision["final_prediction"]
+        final_label = {
+            "ANOMALY": "Anomaly",
+            "NORMAL": "Normal",
+            "UNKNOWN": "Unknown",
+        }[final_prediction]
         return {
             "observation_id": int(row["source_row_number"]),
             "timestamp": timestamp.isoformat() if pd.notna(timestamp) else None,
-            "prediction": "Anomaly" if int(row["_prediction"]) == -1 else "Normal",
-            "is_anomaly": int(row["_prediction"]) == -1,
+            "prediction": final_label,
+            "is_anomaly": (
+                True if final_prediction == "ANOMALY"
+                else False if final_prediction == "NORMAL"
+                else None
+            ),
             "scores": {
                 "decision_score": float(row["_decision_score"]),
                 "anomaly_score": float(row["_anomaly_score"]),
             },
+            "isolation_forest": {
+                "prediction": "Anomaly" if model_prediction == -1 else "Normal",
+                "prediction_value": model_prediction,
+                "is_anomaly": model_prediction == -1,
+                "decision_score": float(row["_decision_score"]),
+                "anomaly_score": float(row["_anomaly_score"]),
+                "decision_threshold": 0.0,
+            },
+            "threshold_validation": row["_threshold_validation"],
+            "decision": decision,
             "features": {
                 "altitude_ft": altitude,
                 "ground_speed_kts": ground_speed,
@@ -151,7 +203,7 @@ class HistoricalAnalysisService:
     def history(self, aircraft_id: str) -> dict[str, Any]:
         rows = self._rows_for(aircraft_id)
         observations = [self._observation_record(row) for _, row in rows.iterrows()]
-        anomaly_count = sum(item["is_anomaly"] for item in observations)
+        anomaly_count = sum(item["is_anomaly"] is True for item in observations)
         total = len(observations)
         return {
             "aircraft_id": _normalize_id(aircraft_id),
@@ -159,7 +211,18 @@ class HistoricalAnalysisService:
             "anomaly_frequency": {
                 "anomalous_observations": anomaly_count,
                 "total_observations": total,
-                "rate": anomaly_count / total if total else 0.0,
+                "unknown_observations": sum(
+                    item["prediction"] == "Unknown" for item in observations
+                ),
+                "evaluated_observations": sum(
+                    item["prediction"] != "Unknown" for item in observations
+                ),
+                "rate": (
+                    anomaly_count
+                    / sum(item["prediction"] != "Unknown" for item in observations)
+                    if any(item["prediction"] != "Unknown" for item in observations)
+                    else 0.0
+                ),
             },
             "observations": observations,
         }
@@ -167,19 +230,24 @@ class HistoricalAnalysisService:
     def analyze(self, aircraft_id: str, top_n: int = 5) -> dict[str, Any]:
         history = self.history(aircraft_id)
         observations = history["observations"]
-        anomalous = [item for item in observations if item["is_anomaly"]]
-        normal = [item for item in observations if not item["is_anomaly"]]
+        anomalous = [item for item in observations if item["prediction"] == "Anomaly"]
+        normal = [item for item in observations if item["prediction"] == "Normal"]
+        unknown = [item for item in observations if item["prediction"] == "Unknown"]
         suspicious = sorted(observations, key=lambda item: item["scores"]["anomaly_score"], reverse=True)[:top_n]
         rows = self._rows_for(aircraft_id)
         behavior = self._behavior_analysis(rows)
         fingerprint = self._behavior_fingerprint(rows)
         risk = self._monitoring_priority(rows, history["anomaly_frequency"])
         anomaly_count = len(anomalous)
-        assessment = (
-            "No anomalous observations were flagged in the available history."
-            if anomaly_count == 0
-            else f"{anomaly_count} of {len(observations)} observations were flagged; review those records individually. No aircraft-level anomaly classification is made."
-        )
+        if anomaly_count:
+            assessment = (
+                f"{anomaly_count} of {len(observations)} observations were flagged; "
+                "review those records individually. No aircraft-level classification is made."
+            )
+        else:
+            assessment = "No anomalous observations were flagged in the available history."
+        if unknown:
+            assessment += f" {len(unknown)} observations had insufficient data and remain unknown."
 
         explained_anomalous = []
         for item in anomalous:
@@ -202,6 +270,7 @@ class HistoricalAnalysisService:
             "anomalous_timestamps": [item["timestamp"] for item in anomalous],
             "normal_observations": normal,
             "anomalous_observations": explained_anomalous,
+            "unknown_observations": unknown,
             "most_suspicious_observations": suspicious,
             "observations": observations,
         }

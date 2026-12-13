@@ -21,15 +21,15 @@ class APIError(Exception):
         self.details = details or {}
 
 
-MANUAL_BOUNDS = {
-    "altitude_ft": (-2000.0, 60000.0),
-    "ground_speed_kts": (0.0, 1000.0),
-    "heading_deg": (0.0, 360.0),
-    "latitude": (-90.0, 90.0),
-    "longitude": (-180.0, 180.0),
-    "range_nm": (0.0, 10000.0),
-    "bearing_deg": (-180.0, 180.0),
-}
+MANUAL_FEATURES = (
+    "altitude_ft",
+    "ground_speed_kts",
+    "heading_deg",
+    "latitude",
+    "longitude",
+    "range_nm",
+    "bearing_deg",
+)
 
 
 def _validate_aircraft_id(value: Any) -> str:
@@ -51,30 +51,36 @@ def _validate_aircraft_id(value: Any) -> str:
 def validate_manual_payload(payload: Any) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise APIError("invalid_json_body", "Request body must be a JSON object", 400)
-    required = {"aircraft_id", *MANUAL_BOUNDS}
-    missing = sorted(required - payload.keys())
-    unknown = sorted(payload.keys() - required)
-    if missing:
-        raise APIError("missing_fields", "Required fields are missing", 400, {"fields": missing})
+    allowed = {"aircraft_id", *MANUAL_FEATURES}
+    missing = sorted(
+        field for field in MANUAL_FEATURES
+        if field not in payload or payload[field] is None
+    )
+    unknown = sorted(payload.keys() - allowed)
+    if "aircraft_id" not in payload:
+        raise APIError("missing_fields", "Aircraft identifier is required", 400, {"fields": ["aircraft_id"]})
     if unknown:
         raise APIError("unknown_fields", "Unexpected fields are not accepted", 422, {"fields": unknown})
 
-    result: dict[str, Any] = {"aircraft_id": _validate_aircraft_id(payload["aircraft_id"])}
+    result: dict[str, Any] = {
+        "aircraft_id": _validate_aircraft_id(payload["aircraft_id"]),
+        "_missing_fields": missing,
+    }
     invalid: dict[str, str] = {}
-    for field, (minimum, maximum) in MANUAL_BOUNDS.items():
+    for field in MANUAL_FEATURES:
+        if field in missing:
+            continue
         value = payload[field]
-        if isinstance(value, bool):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
             invalid[field] = "must be a finite number"
             continue
         try:
             number = float(value)
-        except (TypeError, ValueError, OverflowError):
+        except OverflowError:
             invalid[field] = "must be a finite number"
             continue
         if not math.isfinite(number):
             invalid[field] = "must be a finite number"
-        elif number < minimum or number > maximum:
-            invalid[field] = f"must be between {minimum:g} and {maximum:g}"
         else:
             result[field] = number
     if invalid:

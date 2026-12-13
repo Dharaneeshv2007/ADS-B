@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "rules": {
+    "latitude": {
+      "unit": "decimal degrees",
+      "minimum": -90,
+      "maximum": 90,
+      "severity": "critical",
+      "reason": "Latitude is outside the geographic coordinate domain.",
+      "basis": "The dataset field is latitude in decimal degrees; geographic latitude is defined from -90 to +90 degrees."
+    },
+    "longitude": {
+      "unit": "decimal degrees",
+      "minimum": -180,
+      "maximum": 180,
+      "severity": "critical",
+      "reason": "Longitude is outside the geographic coordinate domain.",
+      "basis": "The dataset field is longitude in decimal degrees; geographic longitude is defined from -180 to +180 degrees."
+    },
+    "ground_speed_kts": {
+      "unit": "knots",
+      "minimum": 0,
+      "maximum": null,
+      "severity": "critical",
+      "reason": "Ground-speed magnitude cannot be negative.",
+      "basis": "The source column is ground speed in knots, a speed magnitude. No maximum is applied because aircraft type and operating context are unavailable."
+    },
+    "range_nm": {
+      "unit": "nautical miles",
+      "minimum": 0,
+      "maximum": null,
+      "severity": "critical",
+      "reason": "Distance from the receiver cannot be negative.",
+      "basis": "The source column is range in nautical miles, a distance magnitude. No maximum is applied because receiver coverage is not specified."
+    },
+    "heading_deg": {
+      "unit": "degrees",
+      "minimum": 0,
+      "maximum": 360,
+      "severity": "warning",
+      "reason": "Heading is outside the source's supported degree encoding.",
+      "basis": "The source represents heading in degrees and includes 360 as a north encoding; this is an encoding-domain warning, not a physical-flight impossibility."
+    },
+    "bearing_deg": {
+      "unit": "degrees",
+      "minimum": -180,
+      "maximum": 180,
+      "severity": "warning",
+      "reason": "Bearing is outside the source's signed relative-bearing encoding.",
+      "basis": "The source represents bearing as signed degrees from -180 to +180; this is an encoding-domain warning, not a physical-flight impossibility."
+    }
+  },
+  "unbounded_features": {
+    "altitude_ft": "No aircraft-type-independent altitude limit is configured; the source contains negative altitude and type/pressure/operating context is unavailable.",
+    "vertical_rate_fpm": "No universal vertical-rate limit is configured; aircraft type, phase of flight, and reliable interval context are unavailable.",
+    "ground_speed_kts_maximum": "No aircraft-type-independent upper speed limit is configured."
+  }
+}

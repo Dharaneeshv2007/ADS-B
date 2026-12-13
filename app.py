@@ -14,6 +14,7 @@ from input_validation import APIError, validate_manual_payload
 from model import get_aircraft_result
 from services.explanation_service import ExplanationService
 from services.historical_service import AircraftNotFoundError, HistoricalAnalysisService
+from services.hybrid_detection import HybridDetectionService
 from services.model_loader import ModelLoadingService
 from services.prediction_service import PredictionService
 
@@ -40,6 +41,7 @@ def create_app(
     app.config.update(
         ARTIFACT_DIR=ROOT / "artifacts",
         HISTORICAL_DATASET=ROOT / "tartanaviation_adsb_19k_clean.csv",
+        THRESHOLD_CONFIG=ROOT / "threshold_config.json",
         CORS_ORIGINS=os.environ.get("CORS_ORIGINS", "" if production else "*"),
         ENVIRONMENT=os.environ.get("FLASK_ENV", "development"),
         MAX_CONTENT_LENGTH=int(os.environ.get("MAX_REQUEST_BYTES", "16384")),
@@ -62,12 +64,16 @@ def create_app(
 
     loaded_model = model_service or ModelLoadingService(Path(app.config["ARTIFACT_DIR"]))
     explanation_service = ExplanationService(loaded_model)
-    prediction_service = PredictionService(loaded_model, explanation_service)
+    hybrid_service = HybridDetectionService(Path(app.config["THRESHOLD_CONFIG"]))
+    prediction_service = PredictionService(
+        loaded_model, explanation_service, hybrid_service
+    )
     historical = history_service or HistoricalAnalysisService(
-        Path(app.config["HISTORICAL_DATASET"]), loaded_model
+        Path(app.config["HISTORICAL_DATASET"]), loaded_model, hybrid_service
     )
     app.extensions["adsb_model_service"] = loaded_model
     app.extensions["adsb_prediction_service"] = prediction_service
+    app.extensions["adsb_hybrid_service"] = hybrid_service
     app.extensions["adsb_history_service"] = historical
 
     @app.get("/health")
@@ -129,6 +135,7 @@ def create_app(
     @app.get("/api/model")
     def model_information():
         information = loaded_model.model_information()
+        information["physical_thresholds"] = hybrid_service.configuration_summary()
         information["dashboard_summary"] = historical.dashboard_summary()
         return _success(information)
 

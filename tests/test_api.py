@@ -44,6 +44,7 @@ class PredictionAPITests(unittest.TestCase):
             summary["normal_observations"] + summary["anomalous_observations"],
             summary["total_observations"],
         )
+        self.assertEqual(summary["unknown_observations"], 0)
         self.assertEqual(summary["unique_aircraft"], 4946)
         self.assertFalse(summary["ground_truth_labels_available"])
         self.assertTrue(all("aircraft_id" in item for item in summary["recent_suspicious_observations"]))
@@ -68,14 +69,20 @@ class PredictionAPITests(unittest.TestCase):
         else:
             self.assertGreaterEqual(decision_score, 0)
 
-    def test_manual_validation_rejects_missing_nonfinite_and_invalid_geo(self) -> None:
+    def test_manual_validation_rejects_missing_nonfinite_and_reports_invalid_geo(self) -> None:
         missing = dict(VALID_PAYLOAD)
         missing.pop("longitude")
         nonfinite = {**VALID_PAYLOAD, "altitude_ft": float("inf")}
         invalid_geo = {**VALID_PAYLOAD, "latitude": 91}
-        self.assertEqual(self.client.post("/api/predict/manual", json=missing).status_code, 400)
+        incomplete = self.client.post("/api/predict/manual", json=missing)
+        self.assertEqual(incomplete.status_code, 200)
+        self.assertEqual(
+            incomplete.get_json()["data"]["decision"]["final_prediction"], "UNKNOWN"
+        )
         self.assertEqual(self.client.post("/api/predict/manual", json=nonfinite).status_code, 422)
-        self.assertEqual(self.client.post("/api/predict/manual", json=invalid_geo).status_code, 422)
+        response = self.client.post("/api/predict/manual", json=invalid_geo)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["data"]["threshold_validation"]["critical_violation"])
 
     def test_historical_outputs_are_observation_level(self) -> None:
         history_response = self.client.get(

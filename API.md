@@ -47,24 +47,26 @@ curl.exe -X POST http://127.0.0.1:5000/api/predict/manual `
   -d '{"aircraft_id":"12613781","altitude_ft":12000,"ground_speed_kts":220,"heading_deg":359,"latitude":40.5,"longitude":-80.0,"range_nm":12,"bearing_deg":179}'
 ```
 
-The response contains the one-observation label, both score conventions, local feature sensitivity results, and separate data-quality context. `decision_score` is scikit-learn's Isolation Forest `decision_function`: higher means more normal, and negative values are flagged. `anomaly_score` is its negative: higher means more anomalous. The label is computed by the saved model's `predict` method.
+The response contains the final hybrid prediction, the separate Isolation Forest result and score conventions, physical-threshold findings, local feature sensitivity results, and data-quality context. `decision_score` is scikit-learn's Isolation Forest `decision_function`: higher means more normal, and values below zero are flagged. `anomaly_score` is its negative: higher means more anomalous. The Isolation Forest label is computed by the saved model's `predict` method; no calibrated probability or confidence score is reported.
 
-Heading and bearing are transformed to sine/cosine values in the saved feature order. The model also requires context and trajectory features that manual requests cannot provide. Those unavailable inputs are `NaN` and filled by the saved, training-fitted median imputer before the saved scaler and model are applied. This behavior is explicit, but manual predictions do not contain the full context available to historical scoring.
+Heading and bearing are transformed to sine/cosine values in the saved feature order. The model also uses context and trajectory features that manual requests cannot provide. Those unavailable inputs are filled by the saved, training-fitted median imputer before the saved scaler and model are applied. The response exposes the observed/imputed feature counts; manual scores therefore lack the movement context present in historical records.
 
-Input limits are altitude -2,000 to 60,000 ft, ground speed 0 to 1,000 kt, heading 0 to 360 degrees, valid latitude/longitude ranges, range 0 to 10,000 nm, and bearing -180 to 180 degrees. Missing fields return 400; malformed or out-of-range values return 422.
+Manual numeric values are not clamped to aircraft-performance limits. Missing measurements produce `UNKNOWN` with the missing field names; the Isolation Forest is not scored on an incomplete manual record. A missing aircraft identifier returns 400; non-numeric, non-finite, or non-number JSON values return 422. Numeric values outside physical coordinate/distance domains are evaluated and reported as threshold violations rather than rejected. Heading/bearing encoding-domain violations are warnings. Configured rules and their unit/basis are in `threshold_config.json`. No type-independent maximum speed, altitude, or vertical-rate limit is asserted.
+
+The hybrid decision is `ANOMALY` when a critical physical-domain violation exists or the Isolation Forest flags the pattern, `NORMAL` when neither occurs, and `UNKNOWN` when the shared classifier is given insufficient usable data. The response keeps `decision`, `isolation_forest`, and `threshold_validation` separate. Threshold rules encode coordinate and magnitude domains, not general aircraft performance limits.
 
 ## Historical analysis
 
-- `GET /api/aircraft/{aircraft_id}/history` returns each usable observation, its prediction, scores, timestamp, feature values, and data-quality flags.
+- `GET /api/aircraft/{aircraft_id}/history` returns each usable observation, its hybrid prediction, separate Isolation Forest and physical-threshold results, scores, timestamp, feature values, and data-quality flags.
 - `GET /api/aircraft/{aircraft_id}/analysis` returns normal and anomalous observations separately, anomalous timestamps, anomaly frequency, the highest anomaly-score observations, and a descriptive historical assessment.
 
 An observation flagged by the model is not a classification of the aircraft. The historical assessment deliberately reports frequency and leaves `aircraft_level_classification` null. “Most suspicious” is ordered by anomaly score, independently of whether that row crosses the model's anomaly threshold.
 
-Historical source observations are preprocessed and scored once at startup, then cached for API reads. Structurally unusable rows are excluded using the same preparation rules as training and reported in `artifacts/training_metadata.json`; the current source audit found zero such rows. Duplicate timestamp observations are preserved. The historical engine uses the trajectory-gap setting stored in training metadata.
+Historical source observations are preprocessed and scored once at startup, then cached for API reads. Rows with invalid identifiers/timestamps or non-finite required measurements are excluded; finite physical-domain violations are retained for threshold reporting. The current source audit found zero excluded rows. Duplicate timestamp observations are preserved. The historical engine uses the trajectory-gap setting stored in training metadata and applies the same threshold validator and hybrid classifier as manual prediction.
 
 ## Other endpoints
 
-- `GET /api/model`: algorithm, ordered feature schema, training dataset version, saved configuration, score semantics, and an additive `dashboard_summary` computed from cached saved-model predictions. Summary counts are unsupervised model outputs, not ground-truth statistics; “recent” means latest timestamps in the historical dataset, not live traffic.
+- `GET /api/model`: algorithm, ordered feature schema, training dataset version, saved configuration, physical-threshold configuration, score semantics, and a `dashboard_summary` computed from cached hybrid predictions. Summary counts are not ground-truth statistics; “recent” means latest timestamps in the historical dataset, not live traffic.
 - `GET /health`: model and historical dataset readiness.
 
 The dashboard is served at `/` with its local CSS and JavaScript assets. This does not add or replace an API endpoint. Chart.js, Leaflet, web fonts, and OpenStreetMap tiles are loaded from their public CDNs, so internet access is required for those assets; the observation table and API features continue to work if a visualization library cannot load.

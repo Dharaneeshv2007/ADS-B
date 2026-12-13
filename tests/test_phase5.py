@@ -88,16 +88,20 @@ def test_manual_new_normal_unusual_and_unseen_id(client):
 def test_manual_invalid_missing_null_and_wrong_types(client):
     cases = [
         ({}, 400),
-        ({**VALID, "longitude": None}, 422),
         ({**VALID, "altitude_ft": "not-a-number"}, 422),
         ({**VALID, "ground_speed_kts": True}, 422),
-        ({**VALID, "latitude": 91}, 422),
         ({**VALID, "heading_deg": float("inf")}, 422),
         ([VALID], 400),
     ]
     for payload, status in cases:
         response = client.post("/api/predict/manual", json=payload)
         assert response.status_code == status
+    missing_value = client.post("/api/predict/manual", json={**VALID, "longitude": None})
+    assert missing_value.status_code == 200
+    assert missing_value.get_json()["data"]["decision"]["final_prediction"] == "UNKNOWN"
+    impossible = client.post("/api/predict/manual", json={**VALID, "latitude": 91})
+    assert impossible.status_code == 200
+    assert impossible.get_json()["data"]["decision"]["final_prediction"] == "ANOMALY"
 
 
 def test_historical_category_variants(history_service):
