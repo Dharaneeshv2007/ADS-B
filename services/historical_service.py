@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from adsb_preprocessing import prepare_source_data
+from ml.adsb_preprocessing import prepare_source_data
 from services.hybrid_detection import HybridDetectionService
 from services.model_loader import ModelLoadingService
 

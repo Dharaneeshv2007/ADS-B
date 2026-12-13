@@ -131,20 +131,29 @@ Isolation Forest is an **unsupervised anomaly detection algorithm** that isolate
 
 ```
 ADS-B/
-│
-├── dataset/
-│   └── tartanaviation_adsb_19k_clean.csv
-│
-├── notebooks/
-│   └── ADS-B_Anomaly_Detection.ipynb
-│
-├── images/
-│
+├── app.py                  # Flask application and API routes
+├── wsgi.py                 # Production entry point
+├── model.py                # Compatibility analysis entry point
+├── input_validation.py
+├── services/               # Prediction, history, model, and hybrid services
+├── frontend/
+│   ├── index.html
+│   ├── style.css
+│   └── script.js
+├── data/
+│   ├── tartanaviation_adsb_19k_clean.csv
+│   └── derived ADS-B CSV outputs
+├── ml/
+│   ├── adsb_preprocessing.py
+│   ├── train_pipeline.py
+│   └── feature_config.json
+├── artifacts/              # Saved model and preprocessing artifacts
+├── reports/                # Data quality and model evaluation reports
+├── visualizations/         # Generated evaluation plots
+├── tests/
+├── docs/
 ├── requirements.txt
-│
-├── README.md
-│
-└── LICENSE
+└── Dockerfile
 ```
 
 ---
@@ -183,7 +192,7 @@ Open `http://127.0.0.1:5000`.
 ```bash
 pytest -q
 python -m unittest discover -s tests -v
-node --check script.js
+node --check frontend/script.js
 python -m compileall -q app.py services tests wsgi.py
 ```
 

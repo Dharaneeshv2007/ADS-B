@@ -120,7 +120,7 @@ def test_historical_records_include_both_detection_paths(client):
 
 
 def test_historical_physical_violations_are_retained_for_threshold_detection(tmp_path):
-    source = ROOT / "tartanaviation_adsb_19k_clean.csv"
+    source = ROOT / "data" / "tartanaviation_adsb_19k_clean.csv"
     frame = pd.read_csv(source, nrows=1)
     frame.loc[0, "ground_speed_kts"] = -20
     frame.loc[0, "latitude"] = 91
@@ -170,7 +170,7 @@ def test_shared_classifier_supports_unknown_for_insufficient_data():
 
 
 def test_no_browser_range_attributes_block_unusual_manual_values():
-    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
     manual_fields = re.findall(
         r'<input\b[^>]*\bname="(?:altitude_ft|ground_speed_kts|heading_deg|bearing_deg|latitude|longitude|range_nm)"[^>]*>',
         html,

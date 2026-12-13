@@ -24,15 +24,19 @@ from sklearn.neighbors import LocalOutlierFactor
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import OneClassSVM
 
-from adsb_preprocessing import prepare_source_data, write_data_quality_reports
+try:
+    from ml.adsb_preprocessing import prepare_source_data, write_data_quality_reports
+except ModuleNotFoundError:
+    from adsb_preprocessing import prepare_source_data, write_data_quality_reports
 
 
-ROOT = Path(__file__).resolve().parent
-DEFAULT_DATASET = "tartanaviation_adsb_19k_clean.csv"
-DEFAULT_CONFIG = ROOT / "feature_config.json"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+ML_DIR = Path(__file__).resolve().parent
+DEFAULT_DATASET = PROJECT_ROOT / "data" / "tartanaviation_adsb_19k_clean.csv"
+DEFAULT_CONFIG = ML_DIR / "feature_config.json"
 
 
-def _resolve_path(value: str | Path, root: Path = ROOT) -> Path:
+def _resolve_path(value: str | Path, root: Path = PROJECT_ROOT) -> Path:
     path = Path(value)
     return path if path.is_absolute() else root / path
 
@@ -279,7 +283,10 @@ def run_pipeline(
     if float(validation_config["chronological_training_quantile"]) <= 0.5:
         raise ValueError("chronological_training_quantile must be greater than 0.5")
 
-    quality_report = write_data_quality_reports(ROOT, report_dir / "data_quality")
+    quality_report = write_data_quality_reports(
+        PROJECT_ROOT / "data",
+        report_dir / "data_quality",
+    )
     raw = pd.read_csv(dataset_path, low_memory=False)
     prepared, preprocessing_counts = prepare_source_data(
         raw,

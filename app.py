@@ -20,6 +20,8 @@ from services.prediction_service import PredictionService
 
 
 ROOT = Path(__file__).resolve().parent
+FRONTEND_DIR = ROOT / "frontend"
+DATA_DIR = ROOT / "data"
 logging.basicConfig(
     level=os.environ.get("LOG_LEVEL", "INFO").upper(),
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
@@ -40,7 +42,7 @@ def create_app(
     production = os.environ.get("FLASK_ENV", "development").lower() == "production"
     app.config.update(
         ARTIFACT_DIR=ROOT / "artifacts",
-        HISTORICAL_DATASET=ROOT / "tartanaviation_adsb_19k_clean.csv",
+        HISTORICAL_DATASET=DATA_DIR / "tartanaviation_adsb_19k_clean.csv",
         THRESHOLD_CONFIG=ROOT / "threshold_config.json",
         CORS_ORIGINS=os.environ.get("CORS_ORIGINS", "" if production else "*"),
         ENVIRONMENT=os.environ.get("FLASK_ENV", "development"),
@@ -88,15 +90,15 @@ def create_app(
 
     @app.get("/")
     def dashboard():
-        return send_from_directory(ROOT, "index.html")
+        return send_from_directory(FRONTEND_DIR, "index.html")
 
     @app.get("/style.css")
     def dashboard_styles():
-        return send_from_directory(ROOT, "style.css")
+        return send_from_directory(FRONTEND_DIR, "style.css")
 
     @app.get("/script.js")
     def dashboard_script():
-        return send_from_directory(ROOT, "script.js")
+        return send_from_directory(FRONTEND_DIR, "script.js")
 
     @app.post("/api/predict/manual")
     @app.post("/api/predictions/manual")

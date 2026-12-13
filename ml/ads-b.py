@@ -2,10 +2,14 @@ import pandas as pd
 import numpy as np
 from sklearn.preprocessing import StandardScaler
 from sklearn.ensemble import IsolationForest
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = PROJECT_ROOT / "data"
 
 print("Loading ADS-B Dataset...")
 
-df = pd.read_csv("tartanaviation_adsb_19k_clean.csv")
+df = pd.read_csv(DATA_DIR / "tartanaviation_adsb_19k_clean.csv")
 
 print("Dataset Shape:", df.shape)
 print(df.head())
@@ -79,7 +83,7 @@ print(df.head())
 # =========================================
 # Save Output
 # =========================================
-df.to_csv("adsb_predictions.csv", index=False)
+df.to_csv(DATA_DIR / "adsb_predictions.csv", index=False)
 
 print("\nPrediction dataset saved")
 

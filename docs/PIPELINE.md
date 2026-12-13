@@ -6,14 +6,14 @@ This pipeline adds a reproducible training path alongside the existing app and s
 
 ```powershell
 python -m pip install -r requirements.txt
-python train_pipeline.py
+python ml/train_pipeline.py
 ```
 
 Optional paths can be supplied with `--input`, `--output-dir`, `--report-dir`, `--plot-dir`, and `--config`. Relative paths are resolved from the project directory.
 
 ## Outputs
 
-- `reports/data_quality/data_quality_report.md` and `.json`: audit of every root-level CSV, including missingness, exact duplicates, timestamp/key collisions, numeric summaries, IQR outlier counts, zero/negative values, invalid ranges, and prediction-label caveats.
+- `reports/data_quality/data_quality_report.md` and `.json`: audit of every CSV in `data/`, including missingness, exact duplicates, timestamp/key collisions, numeric summaries, IQR outlier counts, zero/negative values, invalid ranges, and prediction-label caveats.
 - `reports/model_evaluation_report.md`, `model_comparison.csv`, and `.json`: feature-set and algorithm comparisons using an aircraft-disjoint chronological holdout. These are unsupervised diagnostics, not accuracy metrics.
 - `visualizations/validation_flag_rates.png` and `baseline_score_distribution.png`.
 - `artifacts/isolation_forest.joblib`, `imputer.joblib`, `scaler.joblib`, `feature_schema.joblib`, `training_config.joblib`, and `training_metadata.json`.

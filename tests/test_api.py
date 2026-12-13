@@ -26,7 +26,7 @@ class PredictionAPITests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.client = app.test_client()
-        with (ROOT / "tartanaviation_adsb_19k_clean.csv").open(
+        with (ROOT / "data" / "tartanaviation_adsb_19k_clean.csv").open(
             newline="", encoding="utf-8-sig"
         ) as stream:
             cls.aircraft_id = next(csv.DictReader(stream))["aircraft_id"]

@@ -1,5 +1,17 @@
 # ADS-B Aircraft Anomaly Detection System - Final Technical Report
 
+## Cleanup and restructuring status
+
+- Pre-change project backup stored outside the repository.
+- Browser assets moved to `frontend/`.
+- Source and derived CSV files moved to `data/`.
+- Training and preprocessing scripts/configuration moved to `ml/`.
+- Technical documentation moved to `docs/`.
+- Project-root-relative path resolution added to the Flask app and training pipeline.
+- `.gitignore` added for caches, virtual environments, secrets, local IDE settings, quarantine content, and temporary files.
+- Python and pytest cache directories removed from Git tracking and quarantined.
+- Phase-one `.bak` files quarantined and retained for approval-based permanent deletion.
+
 ## Project overview
 
 The application combines a persisted Isolation Forest model, cached historical ADS-B observations, a Flask API, and a responsive monitoring dashboard. It supports one-observation inference, aircraft history, trajectory charts, a Leaflet map, explainability, monitoring priority, pattern discovery, fingerprints, CSV export, and JSON reports.
@@ -22,7 +34,7 @@ Static dashboard assets are served by Flask. Historical and live manual paths do
 
 ## Dataset
 
-- Source: `tartanaviation_adsb_19k_clean.csv`
+- Source: `data/tartanaviation_adsb_19k_clean.csv`
 - Source rows: 19,714
 - Unique aircraft in dataset summary: 4,946
 - Measurements: altitude, ground speed, heading, latitude, longitude, range, bearing, data age, GNSS altitude source
